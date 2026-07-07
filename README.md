@@ -21,3 +21,12 @@ PacketFence package updates overwrite `Instant.pm`. A direct edit gets silently 
 ## Maintenance note
 
 If a future PacketFence release changes `Aruba::Instant.pm`, diff it against this file to check whether the `radiusDisconnect` override still matches the parent's method signature.
+
+
+## Related custom fixes (not code, documentation only)
+
+### NDES abandoned, PacketFence used as SCEP endpoint
+Windows Server 2025 NDES with static challenge password mode never worked despite meeting every documented precondition. Event 50 never fired and mscep_admin kept issuing single-use passwords. Workaround: use PacketFence's internal PKI as the SCEP endpoint for Google's Certificate Connector instead of NDES. Note the containerized PacketFence SCEP URL is not the one in the public docs. It requires an undocumented `/api/v1` prefix: `https://<packetfence-fqdn>/scep/<template>/pkiclient.exe` routes through haproxy's pki backend at that path.
+
+### Chromebook EAP-TLS failing before association
+Chromebooks failed to connect with no entries in radius.log and no entries in Aruba AP debug traces, meaning the failure was before any RF association. Root cause found via ChromeOS shill logs: the EAP Identity field in the Google Admin network policy was empty. Populating it resolved the issue. Worth checking first on any future EAP-TLS Chromebook failure that never reaches RADIUS.
