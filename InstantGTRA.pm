@@ -1,12 +1,12 @@
-package pf::Switch::Aruba::InstantGTRA;
+package pf::Switch::Aruba::InstantCentral;
 
 =head1 NAME
 
-pf::Switch::Aruba::InstantGTRA
+pf::Switch::Aruba::InstantCentral
 
 =head1 SYNOPSIS
 
-The pf::Switch::Aruba::InstantGTRA module implements an object-oriented
+The pf::Switch::Aruba::InstantCentral module implements an object-oriented
 interface for managing Aruba Instant APs.
 
 This module extends Aruba Instant dynamic authorization support by retrieving
@@ -33,7 +33,7 @@ use Try::Tiny;
 use pf::util;
 use pf::accounting qw(node_accounting_dynauth_attr);
 
-sub description { 'Aruba Instant GTRA Custom' };
+sub description { 'Aruba Instant Central' };
 
 sub radiusDisconnect {
     my ($self, $mac, $add_attributes_ref) = @_;
