@@ -208,21 +208,69 @@ Expected result:
 /usr/local/pf/lib/pf/Switch/Aruba/InstantCentral.pm pod syntax OK
 ```
 
-## Reload PacketFence
+## Apply the Module to PacketFence Services
 
-Reload the PacketFence configuration:
+PacketFence services do not all load Perl modules directly from the host filesystem.
+
+The `pfqueue-backend` service uses the module from:
+
+```text
+/usr/local/pf/lib/pf/Switch/Aruba/InstantCentral.pm
+```
+
+The `httpd.aaa` authorization service runs in a container. After installing or updating the module, rebuild the local `httpd.aaa` container image so the module is included inside it:
+
+```bash
+sudo /usr/local/pf/addons/dev-helpers/build-local-container.sh httpd.aaa
+```
+
+After the build completes, reload PacketFence and restart the affected services:
 
 ```bash
 sudo /usr/local/pf/bin/pfcmd configreload hard
-```
-
-Restart the queue backend that executes the switch module:
-
-```bash
+sudo /usr/local/pf/bin/pfcmd service httpd.aaa restart
 sudo /usr/local/pf/bin/pfcmd service pfqueue-backend restart
 ```
 
-Confirm the service starts successfully before testing.
+Verify that the module exists inside the running authorization container:
+
+```bash
+sudo docker exec httpd.aaa \
+  head -1 /usr/local/pf/lib/pf/Switch/Aruba/InstantCentral.pm
+```
+
+Expected result:
+
+```perl
+package pf::Switch::Aruba::InstantCentral;
+```
+
+Verify that Perl can load the module inside the container:
+
+```bash
+sudo docker exec httpd.aaa \
+  perl \
+    -I/usr/local/pf/lib \
+    -I/usr/local/pf/lib_perl/lib/perl5 \
+    -Mpf::Switch::Aruba::InstantCentral \
+    -e 'print "InstantCentral loaded successfully\n"'
+```
+
+Expected result:
+
+```text
+InstantCentral loaded successfully
+```
+
+Without rebuilding the container, RADIUS authorization may fail with errors such as:
+
+```text
+Failed to load module pf::Switch::Aruba::InstantCentral
+Can not load perl module for switch
+Switch is not managed by PacketFence
+```
+
+The locally rebuilt container image survives normal service and container restarts. A PacketFence upgrade or maintenance operation may replace the image, so rebuild it again after PacketFence upgrades.
 
 ## Testing CoA
 
