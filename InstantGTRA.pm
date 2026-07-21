@@ -6,15 +6,20 @@ pf::Switch::Aruba::InstantGTRA
 
 =head1 SYNOPSIS
 
-The pf::Switch::Aruba::Instant module implements an object oriented interface
-to access and manage Aruba Instant APs.
+The pf::Switch::Aruba::InstantGTRA module implements an object-oriented
+interface for managing Aruba Instant APs.
 
-This switch module was created to handle WebAuth requests send directly
-through HTTP. There is no RADIUS MAC Authentication requests sent.
+This module extends Aruba Instant dynamic authorization support by retrieving
+the active RADIUS accounting username and Acct-Session-Id for CoA and
+Disconnect requests.
+
+It also supports Aruba external captive portal requests sent directly over
+HTTP without a preceding RADIUS MAC Authentication request.
 
 =head1 STATUS
 
-Tested on Aruba Instant AP and the version 6.5.4.23
+Tested on Aruba Instant APs managed by Aruba Central running
+AOS 8.13.1.0_93688 LSR with PacketFence 15.1.0.
 
 =cut
 
@@ -26,8 +31,9 @@ use pf::constants qw($TRUE);
 use pf::constants::config qw($WEBAUTH_WIRELESS);
 use Try::Tiny;
 use pf::util;
+use pf::accounting qw(node_accounting_dynauth_attr);
 
-sub description { 'Aruba Instant' };
+sub description { 'Aruba Instant GTRA Custom' };
 
 sub radiusDisconnect {
     my ($self, $mac, $add_attributes_ref) = @_;
@@ -61,20 +67,37 @@ sub radiusDisconnect {
         $logger->debug("network device supports roles. Evaluating role to be returned");
         my $roleResolver = pf::roles::custom->instance();
         my $role = $roleResolver->getRoleForNode($mac, $self);
+        # Get the active RADIUS accounting session before changing MAC format
+        my $dynauth = node_accounting_dynauth_attr($mac) || {};
 
-        # transforming MAC to the expected format 00112233CAFE
+        # Preserve Aruba's colon-formatted Calling-Station-Id
+        my $mac_with_colons = lc($mac);
+
+        # Format MAC for the default User-Name fallback
         $mac = lc($mac);
         $mac =~ s/://g;
-        my $mac_with_colons = join(':', unpack('(A2)*', $mac));
 
-        # Standard Attributes
+        # Standard attributes plus anything supplied by the caller
         my $attributes_ref = {
             'Calling-Station-Id' => $mac_with_colons,
-            'User-Name' => $mac,
-            'NAS-IP-Address' => $send_disconnect_to,
+            'User-Name'          => $mac,
+            'NAS-IP-Address'     => $send_disconnect_to,
+            %$add_attributes_ref,
         };
-        # merging additional attributes provided by caller to the standard attributes
-        $attributes_ref = { %$attributes_ref, %$add_attributes_ref };
+
+        # Override fallback values with the active accounting session
+        if (defined($dynauth->{'username'}) &&
+            $dynauth->{'username'} ne '') {
+            $attributes_ref->{'User-Name'} =
+                $dynauth->{'username'};
+        }
+
+        if (defined($dynauth->{'acctsessionid'}) &&
+            $dynauth->{'acctsessionid'} ne '') {
+            $attributes_ref->{'Acct-Session-Id'} =
+                $dynauth->{'acctsessionid'};
+        }
+
 
         if ( $self->shouldUseCoA({role => $role}) ) {
 
@@ -98,7 +121,10 @@ sub radiusDisconnect {
     };
     return if (!defined($response));
 
-    return $TRUE if ( ($response->{'Code'} eq 'Disconnect-ACK') || ($response->{'Code'} eq 'CoA-ACK') );
+    return $TRUE if (
+        ($response->{'Code'} eq 'Disconnect-ACK') ||
+        ($response->{'Code'} eq 'CoA-ACK')
+    );
 
     $logger->warn(
         "Unable to perform RADIUS Disconnect-Request."
@@ -108,21 +134,21 @@ sub radiusDisconnect {
     return;
 }
 
-=item parseExternalPortalRequest
+=head2 parseExternalPortalRequest
 
-Parse external portal request using URI and it's parameters then return an hash reference with the appropriate parameters
+Parse an external portal request using the URI parameters and return a hash
+reference containing the appropriate PacketFence parameters.
 
-See L<pf::web::externalportal::handle>
+See L<pf::web::externalportal::handle>.
 
-synchronize_localtionlog equals $TRUE because some Aruba WebAuth
-implementations redirect users directly to portal without sending a RADIUS
-request first (see https://github.com/inverse-inc/packetfence/issues/6387)
+C<synchronize_locationlog> is enabled because some Aruba WebAuth
+implementations redirect users directly to the portal without first sending a
+RADIUS request. See L<https://github.com/inverse-inc/packetfence/issues/6387>.
 
 =cut
 
 sub parseExternalPortalRequest {
     my ( $self, $r, $req ) = @_;
-    my $logger = $self->logger;
 
     # Using a hash to contain external portal parameters
     my %params = ();
@@ -140,11 +166,6 @@ sub parseExternalPortalRequest {
     return \%params;
 }
 
-=item
-
-=cut
-
-=back
 
 =head1 AUTHOR
 
