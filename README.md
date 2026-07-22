@@ -135,7 +135,7 @@ Tested with:
 - Aruba AOS 8.13.1.0_93688 LSR
 - Dynamic Aruba Virtual Controller IP
 - RADIUS CoA over UDP port 5999
-- WPA2-Enterprise EAP-TLS
+- WPA3-Enterprise EAP-TLS in Transition Mode
 - Dynamic VLAN assignment using PacketFence roles
 
 Site-specific IP addresses, shared secrets, SSIDs, usernames, device identities, and network names are intentionally omitted.
