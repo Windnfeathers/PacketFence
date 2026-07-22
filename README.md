@@ -467,7 +467,8 @@ After every PacketFence update:
 8. Perform a live CoA test
 9. Confirm the client reauthenticates without a NAK
 10. Confirm the expected role or VLAN is returned
-
+11. Rebuild the local `httpd.aaa` container image after reinstalling or updating the module
+    
 Useful comparison command:
 
 ```bash
